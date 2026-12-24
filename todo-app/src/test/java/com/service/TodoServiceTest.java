@@ -1,270 +1,128 @@
 package com.service;
 
-import static org.mockito.Mockito.*;
-import static org.junit.jupiter.api.Assertions.*;
-
+import org.example.todo.exception.InvalidTitleException;
+import org.example.todo.exception.TodoLimitException;
+import org.example.todo.exception.TodoNotFoundException;
 import org.example.todo.model.Todo;
 import org.example.todo.repository.TodoRepository;
 import org.example.todo.service.TodoService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Optional;
 
-public class TodoServiceTest {
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class TodoServiceTest {
+
+    private static final String ANNA = "anna";
 
     @Mock
-    private TodoRepository todoRepository;
+    private TodoRepository repository;
 
     @InjectMocks
-    private TodoService todoService;
+    private TodoService service;
 
-    public TodoServiceTest() {
-        MockitoAnnotations.openMocks(this);
-    }
-
-
-    @Test
-    public void testGetAllTodos() {
-        List<Todo> todos = List.of(
-                new Todo(1L, "Erste Todo", false),
-                new Todo(2L, "Zweite Todo", true)
-        );
-
-        when(todoRepository.findAll()).thenReturn(todos);
-
-        List<Todo> result = todoService.getAllTodos();
-        assertEquals(2, result.size());
-        verify(todoRepository).findAll();
+    @BeforeEach
+    void saveReturnsItsArgument() {
+        lenient().when(repository.save(any(Todo.class))).thenAnswer(call -> call.getArgument(0));
     }
 
     @Test
-    public void testAddTodo() {
-        Todo newTodo = new Todo("Neue Aufgabe");
-        Todo savedTodo = new Todo(1L, "Neue Aufgabe", false);
+    void returnsOnlyTodosOfTheVisitor() {
+        when(repository.findByVisitorOrderById(ANNA))
+                .thenReturn(List.of(new Todo(ANNA, "Eins", false), new Todo(ANNA, "Zwei", true)));
 
-        when(todoRepository.save(newTodo)).thenReturn(savedTodo);
-
-        Todo result = todoService.addTodo(newTodo);
-        assertNotNull(result);
-        assertEquals("Neue Aufgabe", result.getTitle());
-        verify(todoRepository).save(newTodo);
+        assertEquals(2, service.getTodos(ANNA).size());
+        verify(repository, never()).findAll();
     }
 
     @Test
-    public void testUpdateTodo() {
-        Long id = 1L;
-        Todo existing = new Todo(id, "Alt", false);
-        Todo updated = new Todo(id, "Neu", true);
+    void addsTodoAndTrimsTitle() {
+        Todo saved = service.addTodo(ANNA, "  Einkaufen ", false);
 
-        when(todoRepository.findById(id)).thenReturn(Optional.of(existing));
-        when(todoRepository.save(any(Todo.class))).thenReturn(updated);
+        assertEquals("Einkaufen", saved.getTitle());
+        assertEquals(ANNA, saved.getVisitor());
+        assertFalse(saved.isDone());
+    }
 
-        Optional<Todo> result = todoService.updateTodo(id, updated);
-
-        assertTrue(result.isPresent());
-        assertEquals("Neu", result.get().getTitle());
-        assertTrue(result.get().isDone());
-        verify(todoRepository).save(any(Todo.class));
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void rejectsEmptyTitle(String title) {
+        assertThrows(InvalidTitleException.class, () -> service.addTodo(ANNA, title, false));
+        verify(repository, never()).save(any());
     }
 
     @Test
-    public void testDeleteTodo() {
-        Long id = 1L;
-        when(todoRepository.existsById(id)).thenReturn(true);
-        doNothing().when(todoRepository).deleteById(id);
-
-        todoService.deleteTodo(id);
-
-        verify(todoRepository).deleteById(id);
-    }
-    @Test
-    public void testMarkTodoDone() {
-        Long id = 1L;
-        Todo todo = new Todo("Test Done");
-        todo.setId(id);
-        todo.setDone(false);
-
-        when(todoRepository.findById(id)).thenReturn(Optional.of(todo));
-        when(todoRepository.save(todo)).thenReturn(todo);
-
-        Optional<Todo> result = todoService.markDone(id);
-
-        assertTrue(result.isPresent());
-        assertTrue(result.get().isDone());
-        verify(todoRepository).save(todo);
+    void acceptsTitleUpTo200Characters() {
+        assertDoesNotThrow(() -> service.addTodo(ANNA, "x".repeat(200), false));
+        assertThrows(InvalidTitleException.class, () -> service.addTodo(ANNA, "x".repeat(201), false));
     }
 
     @Test
-    public void testUpdateTodo_NotFound() {
-        Long id = 999L;
-        Todo updated = new Todo(id,"Titel", true);
+    void stopsAt100TodosPerVisitor() {
+        when(repository.countByVisitor(ANNA)).thenReturn(99L, 100L);
 
-        when(todoRepository.findById(id)).thenReturn(Optional.empty());
-
-        Optional<Todo> result = todoService.updateTodo(id, updated);
-
-        assertTrue(result.isEmpty());
-        verify(todoRepository, never()).save(any());
+        assertDoesNotThrow(() -> service.addTodo(ANNA, "Nummer 100", false));
+        assertThrows(TodoLimitException.class, () -> service.addTodo(ANNA, "Nummer 101", false));
     }
 
     @Test
-    public void testGetAllTodos_EmptyList() {
-        when(todoRepository.findAll()).thenReturn(List.of());
+    void togglesDoneBackAndForth() {
+        when(repository.findByIdAndVisitor(1L, ANNA)).thenReturn(Optional.of(new Todo(ANNA, "Aufgabe", false)));
 
-        List<Todo> result = todoService.getAllTodos();
-
-        assertNotNull(result);
-        assertTrue(result.isEmpty());
+        assertTrue(service.toggleDone(ANNA, 1L).isDone());
+        assertFalse(service.toggleDone(ANNA, 1L).isDone());
     }
 
     @Test
-    public void testMarkTodoDone_NotFound() {
-        Long id = 9000L;
+    void updatesTitle() {
+        when(repository.findByIdAndVisitor(1L, ANNA)).thenReturn(Optional.of(new Todo(ANNA, "Alt", true)));
 
-        when(todoRepository.findById(id)).thenReturn(Optional.empty());
+        Todo updated = service.updateTitle(ANNA, 1L, "Neu");
 
-        Optional<Todo> result = todoService.markDone(id);
-
-        assertTrue(result.isEmpty());
-        verify(todoRepository, never()).save(any());
+        assertEquals("Neu", updated.getTitle());
+        assertTrue(updated.isDone());
     }
 
     @Test
-    public void testAddByTitle() {
-        String title = "Neue Aufgabe per Titel";
-        Todo todoToSave = new Todo(title);
-        Todo savedTodo = new Todo(1L, title, false);
+    void deletesTodo() {
+        Todo todo = new Todo(ANNA, "Weg damit", false);
+        when(repository.findByIdAndVisitor(1L, ANNA)).thenReturn(Optional.of(todo));
 
-        when(todoRepository.save(any(Todo.class))).thenReturn(savedTodo);
+        service.deleteTodo(ANNA, 1L);
 
-        Todo result = todoService.add(title);
-
-        assertNotNull(result);
-        assertEquals(title, result.getTitle());
-        verify(todoRepository).save(any(Todo.class));
+        verify(repository).delete(todo);
     }
 
     @Test
-    public void testDeleteTodo_NotExistingId() {
-        Long id = 9000L;
-        when(todoRepository.existsById(id)).thenReturn(false);
+    void unknownTodoThrowsNotFound() {
+        when(repository.findByIdAndVisitor(999L, ANNA)).thenReturn(Optional.empty());
 
-        assertThrows(org.example.todo.exception.TodoNotFoundException.class, () -> {
-            todoService.deleteTodo(id);
-        });
-
-        verify(todoRepository, never()).deleteById(any());
-    }
-    @Test
-    public void testAddMultipleTodos() {
-        Todo t1 = new Todo("eins");
-        Todo t2 = new Todo("zwei");
-        Todo saved1 = new Todo(1L, "eins", false);
-        Todo saved2 = new Todo(2L, "zwei", false);
-
-        when(todoRepository.save(t1)).thenReturn(saved1);
-        when(todoRepository.save(t2)).thenReturn(saved2);
-
-        Todo r1 = todoService.addTodo(t1);
-        Todo r2 = todoService.addTodo(t2);
-
-        assertEquals("eins", r1.getTitle());
-        assertEquals("zwei", r2.getTitle());
-
-        verify(todoRepository).save(t1);
-        verify(todoRepository).save(t2);
+        var error = assertThrows(TodoNotFoundException.class, () -> service.getTodo(ANNA, 999L));
+        assertEquals("Todo mit ID 999 wurde nicht gefunden", error.getMessage());
+        assertThrows(TodoNotFoundException.class, () -> service.toggleDone(ANNA, 999L));
+        assertThrows(TodoNotFoundException.class, () -> service.updateTitle(ANNA, 999L, "Neu"));
+        assertThrows(TodoNotFoundException.class, () -> service.deleteTodo(ANNA, 999L));
+        verify(repository, never()).save(any());
     }
 
     @Test
-    public void testToggleDone_TogglesFromFalseToTrueAndBack() {
-        Long id = 1L;
+    void databaseErrorsAreNotSwallowed() {
+        when(repository.findByIdAndVisitor(1L, ANNA)).thenThrow(new RuntimeException("DB Fehler"));
 
-
-        Todo todoFalse = new Todo(id, "Aufgabe", false);
-        Todo todoTrue = new Todo(id, "Aufgabe", true);
-
-        when(todoRepository.findById(id)).thenReturn(Optional.of(todoFalse));
-        when(todoRepository.save(any())).thenReturn(todoTrue);
-
-        Optional<Todo> result1 = todoService.toggleDone(id);
-
-        assertTrue(result1.isPresent());
-        assertTrue(result1.get().isDone());
-        verify(todoRepository).save(any());
-
-
-        Todo todoTrueNow = new Todo(id, "Aufgabe", true);
-        Todo todoFalseAgain = new Todo(id, "Aufgabe", false);
-
-        when(todoRepository.findById(id)).thenReturn(Optional.of(todoTrueNow));
-        when(todoRepository.save(any())).thenReturn(todoFalseAgain);
-
-        Optional<Todo> result2 = todoService.toggleDone(id);
-
-        assertTrue(result2.isPresent());
-        assertFalse(result2.get().isDone());
-    }
-
-    @Test
-    public void testDeleteTodo_RepositoryThrowsException() {
-        Long id = 42L;
-        when(todoRepository.existsById(id)).thenReturn(true);
-        doThrow(new RuntimeException("DB Fehler")).when(todoRepository).deleteById(id);
-
-        assertThrows(RuntimeException.class, () -> {
-            todoService.deleteTodo(id);
-        });
-
-        verify(todoRepository).deleteById(id);
-    }
-
-    @Test
-    public void testToggleDone_TodoNotFound() {
-        Long id = 999L;
-
-        when(todoRepository.findById(id)).thenReturn(Optional.empty());
-
-        Optional<Todo> result = todoService.toggleDone(id);
-
-        assertTrue(result.isEmpty());
-        verify(todoRepository, never()).save(any());
-    }
-
-    @Test
-    public void testUpdateTitle_Success() {
-        Long id = 1L;
-        String newTitle = "Updated Title";
-        Todo existing = new Todo(id, "Old Title", false);
-        Todo updated = new Todo(id, newTitle, false);
-
-        when(todoRepository.findById(id)).thenReturn(Optional.of(existing));
-        when(todoRepository.save(any(Todo.class))).thenReturn(updated);
-
-        Todo result = todoService.updateTitle(id, newTitle);
-
-        assertNotNull(result);
-        assertEquals(newTitle, result.getTitle());
-        verify(todoRepository).save(any(Todo.class));
-    }
-
-    @Test
-    public void testAddTodo_WithEmptyTitle_ThrowsException() {
-        Todo emptyTitleTodo = new Todo("");
-
-        // Bean Validation wird durch @Valid im Controller ausgelöst.
-        // Auf Service-Ebene testen wir das Verhalten manuell:
-        jakarta.validation.Validator validator = jakarta.validation.Validation
-                .buildDefaultValidatorFactory()
-                .getValidator();
-
-        var violations = validator.validate(emptyTitleTodo);
-
-        assertFalse(violations.isEmpty(), "Leerer Titel sollte Validierungsfehler auslösen");
-        verify(todoRepository, never()).save(any());
+        assertThrows(RuntimeException.class, () -> service.deleteTodo(ANNA, 1L));
     }
 }
-

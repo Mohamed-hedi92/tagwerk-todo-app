@@ -1,0 +1,7 @@
+.git
+.idea
+**/node_modules
+**/build
+**/target
+**/test-results
+**/playwright-report

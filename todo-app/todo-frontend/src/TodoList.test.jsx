@@ -48,7 +48,7 @@ describe("TodoList", () => {
       await waitFor(() => {
         expect(api.post).toHaveBeenCalledWith(
           "/todos",
-          { title: testTitle, done: false }
+          { title: testTitle }
         );
       });
 
@@ -106,7 +106,7 @@ describe("TodoList", () => {
         expect(api.post).not.toHaveBeenCalled();
       });
 
-      expect(screen.queryByText(/❌|✅/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     });
   });
 
@@ -156,7 +156,7 @@ describe("TodoList", () => {
       const todoText = await screen.findByText(/Test Todo/i);
       expect(todoText).toBeInTheDocument();
 
-      const erledigenButton = screen.getByText("✓ Erledigen");
+      const erledigenButton = screen.getByRole("checkbox", { name: "Test Todo" });
       await userEvent.click(erledigenButton);
 
       await waitFor(() => {
@@ -176,7 +176,7 @@ describe("TodoList", () => {
       const todoText = await screen.findByText(/Erledigtes Todo/i);
       expect(todoText).toBeInTheDocument();
 
-      const zuruecksetzenButton = screen.getByText("↩️ Zurücksetzen");
+      const zuruecksetzenButton = screen.getByRole("checkbox", { name: "Erledigtes Todo" });
       await userEvent.click(zuruecksetzenButton);
 
       await waitFor(() => {
@@ -226,8 +226,8 @@ describe("TodoList", () => {
         });
       }
 
-      expect(screen.getByText("Test Todo 1 ❌")).toBeInTheDocument();
-      expect(screen.getByText("Test Todo 2 ✅")).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: "Test Todo 1" })).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "Test Todo 2" })).toBeChecked();
     });
 
     it("zeigt keine Todos, wenn die Liste leer ist", async () => {
@@ -236,8 +236,63 @@ describe("TodoList", () => {
       render(<TodoList />);
 
       await waitFor(() => {
-        expect(screen.queryByText(/❌|✅/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
       });
+    });
+  });
+
+  describe("Bedienung", () => {
+    const todos = [
+      { id: 1, title: "Offene Aufgabe", done: false },
+      { id: 2, title: "Fertige Aufgabe", done: true },
+    ];
+
+    beforeEach(() => {
+      api.get.mockResolvedValue({ data: todos });
+    });
+
+    it("fügt mit der Eingabetaste hinzu", async () => {
+      api.post.mockResolvedValue({ status: 201 });
+      render(<TodoList />);
+
+      userEvent.type(screen.getByPlaceholderText("Neue Aufgabe"), "Per Enter{enter}");
+
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith("/todos", { title: "Per Enter" }));
+      await waitFor(() => expect(screen.getByPlaceholderText("Neue Aufgabe")).toHaveValue(""));
+    });
+
+    it("filtert offene und erledigte Aufgaben", async () => {
+      render(<TodoList />);
+      expect(await screen.findByText("1 von 2 offen")).toBeInTheDocument();
+
+      userEvent.click(screen.getByRole("button", { name: "Offen" }));
+      expect(screen.getByText("Offene Aufgabe")).toBeInTheDocument();
+      expect(screen.queryByText("Fertige Aufgabe")).not.toBeInTheDocument();
+
+      userEvent.click(screen.getByRole("button", { name: "Erledigt" }));
+      expect(screen.queryByText("Offene Aufgabe")).not.toBeInTheDocument();
+      expect(screen.getByText("Fertige Aufgabe")).toBeInTheDocument();
+    });
+
+    it("zeigt die Fehlermeldung des Servers und behält die Eingabe", async () => {
+      api.post.mockRejectedValue({ response: { data: { message: "Mehr als 100 Todos" } } });
+      render(<TodoList />);
+      const input = screen.getByPlaceholderText("Neue Aufgabe");
+
+      userEvent.type(input, "Zu viel{enter}");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Mehr als 100 Todos");
+      expect(input).toHaveValue("Zu viel");
+    });
+
+    it("bricht das Bearbeiten mit Escape ab", async () => {
+      render(<TodoList />);
+      userEvent.click((await screen.findAllByRole("button", { name: "Bearbeiten" }))[0]);
+      userEvent.type(screen.getByLabelText("Titel bearbeiten"), " neu{esc}");
+
+      expect(screen.queryByLabelText("Titel bearbeiten")).not.toBeInTheDocument();
+      expect(screen.getByText("Offene Aufgabe")).toBeInTheDocument();
+      expect(api.put).not.toHaveBeenCalled();
     });
   });
 });

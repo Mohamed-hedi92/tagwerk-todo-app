@@ -1,187 +1,224 @@
-.App {
-  text-align: center;
+:root {
+  --bg: #f4f6f3;
+  --card: #ffffff;
+  --text: #1d2b25;
+  --muted: #5b6b63;
+  --line: #d9e0da;
+  --accent: #1f6f54;
+  --on-accent: #ffffff;
+  --danger: #b3372b;
+  color-scheme: light dark;
 }
 
-.App-logo {
-  height: 40vmin;
-  pointer-events: none;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131a17;
+    --card: #1c2622;
+    --text: #e8eeea;
+    --muted: #a0b0a7;
+    --line: #33413a;
+    --accent: #7ccfae;
+    --on-accent: #10201a;
+    --danger: #ff9a8d;
+  }
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  font-family: Arial, sans-serif;
-  background-color: #f5f5f5;
   margin: 0;
-  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-.todo-container {
-  max-width: 600px;
-  margin: 50px auto;
-  background-color: white;
-  border-radius: 12px;
-  padding: 20px 30px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+.app {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 48px 16px;
 }
 
-.todo-container h2 {
-  text-align: center;
-  color: #333;
+h1 {
+  margin: 0;
+  font-size: 2.25rem;
+  letter-spacing: -0.02em;
+  color: var(--accent);
 }
 
-.todo-input {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 20px;
+header p {
+  margin: 4px 0 24px;
+  color: var(--muted);
 }
 
-.todo-input input {
-  flex: 1;
-  padding: 10px;
-  font-size: 16px;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+button,
+input {
+  font: inherit;
+  color: inherit;
 }
 
-.todo-input button {
-  padding: 10px 20px;
-  background-color: #4caf50;
-  color: white;
-  font-weight: bold;
-  border: none;
-  border-radius: 6px;
+button {
+  padding: 8px 12px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   cursor: pointer;
 }
 
-.todo-input button:hover {
-  background-color: #45a049;
+button:hover {
+  border-color: var(--accent);
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.todo-input,
+.edit-form {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 24px;
+  color: var(--muted);
+}
+
+.toolbar div {
+  display: flex;
+  gap: 4px;
+}
+
+.toolbar button {
+  padding: 4px 10px;
+  border-color: transparent;
+}
+
+.toolbar button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 ul {
-  list-style-type: none;
+  list-style: none;
+  margin: 12px 0 0;
   padding: 0;
 }
 
 li {
-  background-color: #fafafa;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 10px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 
-li span {
+li label {
+  display: flex;
   flex: 1;
-  font-size: 16px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+li label span {
+  overflow-wrap: anywhere;
+}
+
+li input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
 }
 
 li.done span {
+  color: var(--muted);
   text-decoration: line-through;
-  color: #888;
 }
 
-li button {
-  padding: 6px 12px;
-  font-size: 14px;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-li button:hover {
-  opacity: 0.85;
-}
-
-button.mark {
-  background-color: #2196f3;
-  color: white;
-}
-
-button.delete {
-  background-color: #f44336;
-  color: white;
-}
-
-button.edit {
-  background-color: #ff9800;
-  color: white;
-}
-
-button.save {
-  background-color: #4caf50;
-  color: white;
-}
-
-button.cancel {
-  background-color: #9e9e9e;
-  color: white;
-}
-
-
-@media (prefers-reduced-motion: no-preference) {
-  .App-logo {
-    animation: App-logo-spin infinite 20s linear;
-  }
-}
-
-.App-header {
-  background-color: #282c34;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: calc(10px + 2vmin);
-  color: white;
-}
-
-.App-link {
-  color: #61dafb;
-}
-
-@keyframes App-logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.loading {
+.hint {
+  padding: 32px 0;
   text-align: center;
-  color: #888;
-  font-style: italic;
-  padding: 20px;
-}
-
-.empty-state {
-  text-align: center;
-  color: #888;
-  padding: 20px;
+  color: var(--muted);
 }
 
 .error-banner {
-  background-color: #fee;
-  border: 1px solid #f88;
-  color: #c33;
-  padding: 10px 15px;
-  margin-bottom: 15px;
-  border-radius: 4px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  color: var(--danger);
 }
 
-.error-close {
-  background: none;
-  border: none;
-  color: #c33;
-  font-size: 20px;
-  cursor: pointer;
-  padding: 0 5px;
+.error-banner button {
+  border: 0;
+  font-size: 1.25rem;
+}
+
+footer {
+  margin-top: 40px;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+footer a {
+  color: inherit;
+}
+
+@media (max-width: 480px) {
+  .app {
+    padding-top: 24px;
+  }
+
+  li,
+  .edit-form {
+    flex-wrap: wrap;
+  }
+
+  li label,
+  .edit-form input {
+    flex-basis: 100%;
+  }
 }

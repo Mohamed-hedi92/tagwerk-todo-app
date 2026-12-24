@@ -1,69 +1,63 @@
 package org.example.todo.controller;
 
 import org.example.todo.mapper.TodoMapper;
-import org.example.todo.model.Todo;
 import org.example.todo.service.TodoService;
-
+import org.example.todo.visitor.VisitorCookie;
 import org.openapitools.api.TodosApi;
+import org.openapitools.model.NewTodo;
+import org.openapitools.model.Todo;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.stream.Collectors;
-import jakarta.validation.Valid;
 
 @RestController
 public class TodoController implements TodosApi {
 
     private final TodoService todoService;
+    private final VisitorCookie visitorCookie;
 
-    public TodoController(TodoService todoService) {
+    public TodoController(TodoService todoService, VisitorCookie visitorCookie) {
         this.todoService = todoService;
+        this.visitorCookie = visitorCookie;
     }
 
     @Override
-    public ResponseEntity<List<org.openapitools.model.Todo>> todosGet() {
-        List<Todo> entities = todoService.getAllTodos();
-        List<org.openapitools.model.Todo> apiTodos = entities.stream()
+    public ResponseEntity<List<Todo>> todosGet() {
+        return ResponseEntity.ok(todoService.getTodos(visitorCookie.currentVisitor()).stream()
                 .map(TodoMapper::toApiTodo)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(apiTodos);
+                .toList());
     }
 
     @Override
-    public ResponseEntity<org.openapitools.model.Todo> todosPost(@Valid org.openapitools.model.Todo apiTodo) {
-        Todo entity = TodoMapper.toEntityTodo(apiTodo);
-        Todo saved = todoService.addTodo(entity);
-        org.openapitools.model.Todo response = TodoMapper.toApiTodo(saved);
-        return ResponseEntity.status(201).body(response);
+    public ResponseEntity<Todo> todosPost(NewTodo newTodo) {
+        var saved = todoService.addTodo(visitorCookie.currentVisitor(),
+                newTodo.getTitle(), Boolean.TRUE.equals(newTodo.getDone()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(TodoMapper.toApiTodo(saved));
     }
 
     @Override
-    public ResponseEntity<Void> todosIdDelete(Integer id) {
-        todoService.deleteTodo(id.longValue());
+    public ResponseEntity<Todo> todosIdGet(Long id) {
+        return ResponseEntity.ok(TodoMapper.toApiTodo(
+                todoService.getTodo(visitorCookie.currentVisitor(), id)));
+    }
+
+    @Override
+    public ResponseEntity<Void> todosIdDelete(Long id) {
+        todoService.deleteTodo(visitorCookie.currentVisitor(), id);
         return ResponseEntity.noContent().build();
     }
 
     @Override
-    public ResponseEntity<org.openapitools.model.Todo> todosIdGet(Integer id) {
-        return todoService.getTodoById(id.longValue())
-                .map(TodoMapper::toApiTodo)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Todo> todosIdDonePut(Long id) {
+        return ResponseEntity.ok(TodoMapper.toApiTodo(
+                todoService.toggleDone(visitorCookie.currentVisitor(), id)));
     }
 
     @Override
-    public ResponseEntity<org.openapitools.model.Todo> todosIdDonePut(Integer id) {
-        return todoService.toggleDone(id.longValue())
-                .map(TodoMapper::toApiTodo)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
-    }
-
-    @Override
-    public ResponseEntity<org.openapitools.model.Todo> todosIdTitlePut(Integer id, String body) {
-        Todo updated = todoService.updateTitle(id.longValue(), body);
-        org.openapitools.model.Todo response = TodoMapper.toApiTodo(updated);
-        return ResponseEntity.ok(response);
+    public ResponseEntity<Todo> todosIdTitlePut(Long id, String body) {
+        return ResponseEntity.ok(TodoMapper.toApiTodo(
+                todoService.updateTitle(visitorCookie.currentVisitor(), id, body)));
     }
 }
