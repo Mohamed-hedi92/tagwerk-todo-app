@@ -3,6 +3,9 @@
 Eine Todo-App mit React im Frontend und Spring Boot im Backend. Die REST-API ist in einer
 OpenAPI-Datei beschrieben, aus der das Java-Interface erzeugt wird.
 
+**[Live-Demo öffnen](https://tagwerk-demo.onrender.com/)** (nach einer Pause braucht der kostenlose Server etwa
+eine Minute zum Aufwachen)
+
 ![Tagwerk mit drei Aufgaben](docs/screenshot.png)
 
 ## Funktionen
