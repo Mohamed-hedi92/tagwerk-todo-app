@@ -1,158 +1,146 @@
 package com.integration;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import org.example.todo.TodoAppApplication;
-
-import org.example.todo.model.Todo;
 import org.example.todo.repository.TodoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.*;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.test.web.servlet.MockMvc;
 
-
-import java.util.Optional;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(classes = TodoAppApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+/** Die REST-Schnittstelle von der Anfrage bis zur Datenbank. */
+@SpringBootTest(classes = TodoAppApplication.class)
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
-public class TodoApiIntegrationTest {
-
-    @LocalServerPort
-    private int port;
+class TodoApiIntegrationTest {
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private MockMvc mvc;
 
     @Autowired
-    private TodoRepository todoRepository;
+    private ObjectMapper json;
 
-    private String baseUrl;
+    @Autowired
+    private TodoRepository repository;
+
+    private Cookie anna;
+    private Cookie ben;
 
     @BeforeEach
-    void setup() {
-        todoRepository.deleteAll();
-        todoRepository.flush();
-        //baseUrl = "http://localhost:8085/todos";
-        baseUrl = "http://localhost:" + port + "/todos";
+    void setup() throws Exception {
+        repository.deleteAll();
+        anna = newVisitor();
+        ben = newVisitor();
     }
 
-
-
-    @Test
-    void testAddTodo() {
-
-        Todo newTodo = new Todo("Neue Aufgabe");
-        newTodo.setDone(true);
-
-        ResponseEntity<Todo> response = restTemplate.postForEntity(baseUrl, newTodo, Todo.class);
-
-        assertEquals(HttpStatus.CREATED, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertNotNull(response.getBody().getId());
-        assertEquals("Neue Aufgabe", response.getBody().getTitle());
-
-
-        Optional<Todo> fromDb = todoRepository.findById(response.getBody().getId());
-        assertTrue(fromDb.isPresent());
-        assertEquals("Neue Aufgabe", fromDb.get().getTitle());
-
-
+    private Cookie newVisitor() throws Exception {
+        return mvc.perform(get("/todos")).andReturn().getResponse().getCookie("visitor");
     }
 
-
-    @Test
-    void testGetAllTodos() {
-
-        todoRepository.save(new Todo("Task 1"));
-        todoRepository.save(new Todo("Task 2"));
-
-
-        ResponseEntity<Todo[]> response = restTemplate.getForEntity(baseUrl, Todo[].class);
-
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(2, response.getBody().length);
+    private long create(Cookie visitor, String title) throws Exception {
+        String body = mvc.perform(post("/todos").cookie(visitor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("title", title))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.done").value(false))
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(body).get("id").asLong();
     }
 
     @Test
-    void testUpdateTodoTitle() {
-
-        Todo saved = todoRepository.save(new Todo("Alter Titel"));
-        String updateUrl = baseUrl + "/" + saved.getId() + "/title";
-        String newTitle = "Neuer Titel";
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.TEXT_PLAIN);
-        HttpEntity<String> entity = new HttpEntity<>(newTitle, headers);
-
-
-        ResponseEntity<Todo> response = restTemplate.exchange(updateUrl, HttpMethod.PUT, entity, Todo.class);
-
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(newTitle, response.getBody().getTitle());
-
-
-        Optional<Todo> fromDb = todoRepository.findById(saved.getId());
-        assertTrue(fromDb.isPresent());
-        assertEquals(newTitle, fromDb.get().getTitle());
+    void firstVisitSetsProtectedCookie() throws Exception {
+        mvc.perform(get("/todos").secure(true))
+                .andExpect(status().isOk())
+                .andExpect(cookie().httpOnly("visitor", true))
+                .andExpect(cookie().secure("visitor", true));
+        mvc.perform(get("/todos").cookie(anna)).andExpect(cookie().doesNotExist("visitor"));
     }
 
     @Test
-    void testDeleteTodo() {
-
-        Todo saved = todoRepository.save(new Todo("Zu löschen"));
-
-        restTemplate.delete(baseUrl + "/" + saved.getId());
-
-        assertTrue(todoRepository.findById(saved.getId()).isEmpty());
-    }
-    @Test
-    void testGetTodoById() {
-        Todo saved = todoRepository.save(new Todo("Einzelne Aufgabe"));
-
-        ResponseEntity<Todo> response = restTemplate.getForEntity(baseUrl + "/" + saved.getId(), Todo.class);
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(saved.getId(), response.getBody().getId());
-        assertEquals("Einzelne Aufgabe", response.getBody().getTitle());
+    void invalidCookieIsReplaced() throws Exception {
+        mvc.perform(get("/todos").cookie(new Cookie("visitor", "erfunden")))
+                .andExpect(cookie().exists("visitor"));
     }
 
     @Test
-    void testGetTodoByInvalidId() {
-        long invalidId = 9999L;
+    void createReadUpdateDelete() throws Exception {
+        long id = create(anna, "Bücher zurückgeben");
 
-        ResponseEntity<String> response = restTemplate.getForEntity(baseUrl + "/" + invalidId, String.class);
+        mvc.perform(get("/todos/" + id).cookie(anna))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Bücher zurückgeben"));
 
-        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        mvc.perform(put("/todos/" + id + "/title").cookie(anna)
+                        .contentType(MediaType.TEXT_PLAIN).content("Neuer Titel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Neuer Titel"));
+
+        mvc.perform(put("/todos/" + id + "/done").cookie(anna))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.done").value(true));
+
+        mvc.perform(delete("/todos/" + id).cookie(anna)).andExpect(status().isNoContent());
+        assertTrue(repository.findById(id).isEmpty());
     }
 
     @Test
-    void testUpdateTodoStatus() {
-        Todo saved = todoRepository.save(new Todo("Status ändern"));
-        String updateUrl = baseUrl + "/" + saved.getId() + "/done";
+    void everyVisitorHasTheirOwnList() throws Exception {
+        long id = create(anna, "Annas Todo");
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<Boolean> entity = new HttpEntity<>(true, headers);
+        mvc.perform(get("/todos").cookie(anna)).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/todos").cookie(ben)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(delete("/todos/" + id).cookie(ben)).andExpect(status().isNotFound());
+        assertTrue(repository.findById(id).isPresent());
+    }
 
-        ResponseEntity<Todo> response = restTemplate.exchange(updateUrl, HttpMethod.PUT, entity, Todo.class);
+    @Test
+    void postWithIdDoesNotOverwriteExistingTodo() throws Exception {
+        long id = create(anna, "Original");
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().isDone());
+        mvc.perform(post("/todos").cookie(anna).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":" + id + ",\"title\":\"Überschrieben\"}"))
+                .andExpect(status().isCreated());
 
-        Optional<Todo> fromDb = todoRepository.findById(saved.getId());
-        assertTrue(fromDb.isPresent());
-        assertTrue(fromDb.get().isDone());
+        assertEquals("Original", repository.findById(id).orElseThrow().getTitle());
+        assertEquals(2, repository.count());
+    }
+
+    @Test
+    void invalidTitlesReturn400WithMessage() throws Exception {
+        long id = create(anna, "Gültig");
+
+        for (String body : new String[]{"{}", "{\"title\":\"  \"}", "{\"title\":\"" + "x".repeat(201) + "\"}"}) {
+            mvc.perform(post("/todos").cookie(anna).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").isNotEmpty());
+        }
+        mvc.perform(put("/todos/" + id + "/title").cookie(anna)
+                        .contentType(MediaType.TEXT_PLAIN).content("   "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Titel darf nicht leer sein"));
+    }
+
+    @Test
+    void unknownIdReturns404() throws Exception {
+        mvc.perform(get("/todos/9999").cookie(anna)).andExpect(status().isNotFound());
+        mvc.perform(delete("/todos/9999").cookie(anna)).andExpect(status().isNotFound());
+        mvc.perform(put("/todos/9999/done").cookie(anna)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void h2ConsoleIsNotReachable() throws Exception {
+        mvc.perform(get("/h2-console")).andExpect(status().isNotFound());
     }
 }

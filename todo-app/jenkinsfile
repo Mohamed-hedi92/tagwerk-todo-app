@@ -21,9 +21,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 echo '=== Checking out Git Repository ==='
-                git branch: 'feature/openapi-clean',
-                    credentialsId: 'gitlab-credentials-id',
-                    url: 'https://gitlab.isoad.isogmbh.de/ata/junit.git'
+                checkout scm
 
                 echo ' Forcing clean Git working directory'
                 bat 'git clean -fdx'

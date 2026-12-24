@@ -1,15 +1,24 @@
 package org.example.todo.service;
 
+import org.example.todo.exception.InvalidTitleException;
+import org.example.todo.exception.TodoLimitException;
+import org.example.todo.exception.TodoNotFoundException;
 import org.example.todo.model.Todo;
 import org.example.todo.repository.TodoRepository;
 import org.springframework.stereotype.Service;
-import org.example.todo.exception.TodoNotFoundException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
+/**
+ * Geschäftslogik für Todos. Jede Methode bekommt den Besucher übergeben und
+ * sieht nur dessen Todos. Fremde Todos verhalten sich wie nicht vorhandene.
+ */
 @Service
+@Transactional
 public class TodoService {
+
+    static final int MAX_TODOS_PER_VISITOR = 100;
 
     private final TodoRepository repository;
 
@@ -17,63 +26,54 @@ public class TodoService {
         this.repository = repository;
     }
 
-    public List<Todo> getAllTodos() {
-        return repository.findAll();
+    @Transactional(readOnly = true)
+    public List<Todo> getTodos(String visitor) {
+        return repository.findByVisitorOrderById(visitor);
     }
 
-    public Todo add(String title) {
-        return repository.save(new Todo(title));
+    @Transactional(readOnly = true)
+    public Todo getTodo(String visitor, Long id) {
+        return find(visitor, id);
     }
 
-    public Todo addTodo(Todo todo) {
+    public Todo addTodo(String visitor, String title, boolean done) {
+        String validTitle = validateTitle(title);
+        if (repository.countByVisitor(visitor) >= MAX_TODOS_PER_VISITOR) {
+            throw new TodoLimitException(MAX_TODOS_PER_VISITOR);
+        }
+        return repository.save(new Todo(visitor, validTitle, done));
+    }
+
+    public Todo updateTitle(String visitor, Long id, String newTitle) {
+        Todo todo = find(visitor, id);
+        todo.setTitle(validateTitle(newTitle));
         return repository.save(todo);
     }
 
-    public Optional<Todo> markDone(Long id) {
-        Optional<Todo> todo = repository.findById(id);
-        todo.ifPresent(t -> {
-            t.setDone(!t.isDone());
-            repository.save(t);
-        });
-        return todo;
-    }
-    public Optional<Todo> updateTodo(Long id, Todo updatedTodo) {
-        return repository.findById(id).map(existingTodo -> {
-            existingTodo.setTitle(updatedTodo.getTitle());
-            existingTodo.setDone(updatedTodo.isDone());
-            return repository.save(existingTodo);
-        });
-    }
-
-    public Todo updateTitle(Long id, String newTitle) {
-        Optional<Todo> optionalTodo = repository.findById(id);
-        if (optionalTodo.isEmpty()) {
-            throw new TodoNotFoundException(id);
-        }
-        Todo todo = optionalTodo.get();
-        todo.setTitle(newTitle);
+    public Todo toggleDone(String visitor, Long id) {
+        Todo todo = find(visitor, id);
+        todo.setDone(!todo.isDone());
         return repository.save(todo);
     }
 
-    public void deleteTodo(Long id) {
-        if (!repository.existsById(id)) {
-            throw new TodoNotFoundException(id);
+    public void deleteTodo(String visitor, Long id) {
+        repository.delete(find(visitor, id));
+    }
+
+    private Todo find(String visitor, Long id) {
+        return repository.findByIdAndVisitor(id, visitor)
+                .orElseThrow(() -> new TodoNotFoundException(id));
+    }
+
+    private static String validateTitle(String title) {
+        if (title == null || title.isBlank()) {
+            throw new InvalidTitleException("Titel darf nicht leer sein");
         }
-        repository.deleteById(id);
-    }
-
-    public Optional<Todo> toggleDone(Long id) {
-        return repository.findById(id).map(todo -> {
-            todo.setDone(!todo.isDone());
-            return repository.save(todo);
-        });
-    }
-
-    public void deleteAllTodos() {
-        repository.deleteAll();
-    }
-
-    public Optional<Todo> getTodoById(Long id) {
-        return repository.findById(id);
+        String trimmed = title.strip();
+        if (trimmed.length() > Todo.MAX_TITLE_LENGTH) {
+            throw new InvalidTitleException(
+                    "Titel darf maximal " + Todo.MAX_TITLE_LENGTH + " Zeichen lang sein");
+        }
+        return trimmed;
     }
 }

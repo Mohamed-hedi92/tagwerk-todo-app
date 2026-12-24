@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   use: {
-    baseURL: 'http://localhost:3000',
+    // Gegen eine andere Adresse testen, z. B. den Container: BASE_URL=http://localhost:8085
+    baseURL: process.env.BASE_URL || 'http://localhost:3000',
     // Headless in CI, sichtbar bei lokaler Entwicklung
     // Setze HEADED=true für sichtbare Browser (z. B. lokal beim Debuggen)
     headless: process.env.HEADED !== 'true',
